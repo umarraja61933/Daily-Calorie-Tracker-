@@ -7,22 +7,45 @@ import streamlit as st
 
 st.set_page_config(page_title="Calorie Tracker", page_icon="🥗", layout="centered")
 
-# ---------- Look & feel (works in light and dark mode) ----------
+# ---------- Look & feel (colors work in light and dark mode) ----------
 st.markdown("""
 <style>
+.hero { background: linear-gradient(135deg, #059669 0%, #0ea5e9 100%); color: #fff;
+        padding: 22px 24px; border-radius: 20px; margin-bottom: 14px; }
+.hero-t { font-size: 1.7rem; font-weight: 800; }
+.hero-s { opacity: .92; margin-top: 4px; }
+.flow { display: flex; gap: 8px; margin: 6px 0 4px; flex-wrap: wrap; }
+.step { flex: 1; min-width: 130px; padding: 10px 12px; border-radius: 14px; font-weight: 600;
+        background: rgba(128,128,128,.13); }
+.step.done { background: rgba(16,185,129,.22); }
+.hint { padding: 10px 14px; border-radius: 12px; background: rgba(14,165,233,.16); margin: 8px 0 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 8px 0 14px; }
+.stat { background: rgba(128,128,128,.12); padding: 14px 16px; border-radius: 16px; }
+.stat .lbl { font-size: .85rem; opacity: .75; }
+.stat .val { font-size: 1.8rem; font-weight: 800; line-height: 1.2; }
+.stat .sub { font-size: .8rem; opacity: .7; }
+.bar { height: 8px; border-radius: 8px; background: rgba(128,128,128,.25); margin-top: 8px; overflow: hidden; }
+.bar > div { height: 100%; border-radius: 8px; }
+.ringwrap { position: relative; width: 190px; height: 190px; margin: 6px auto 12px; }
+.ring { width: 100%; height: 100%; border-radius: 50%;
+        -webkit-mask: radial-gradient(farthest-side, transparent 72%, #000 73%);
+        mask: radial-gradient(farthest-side, transparent 72%, #000 73%); }
+.ringtxt { position: absolute; inset: 0; display: flex; flex-direction: column;
+           align-items: center; justify-content: center; text-align: center; }
+.ringtxt .big { font-size: 2.2rem; font-weight: 800; line-height: 1; }
+.ringtxt .small { font-size: .8rem; opacity: .75; margin-top: 4px; }
+.mealhead { font-size: 1.1rem; font-weight: 700; margin: 14px 0 4px; }
+.preview { padding: 10px 14px; border-radius: 12px; background: rgba(16,185,129,.16); margin-bottom: 10px; }
 .stButton > button, .stFormSubmitButton > button {
-    width: 100%; min-height: 3.2rem; font-size: 1.05rem; font-weight: 600;
-    border-radius: 14px;
-}
-[data-testid="stMetric"] {
-    background: rgba(128,128,128,0.12); padding: 14px 16px; border-radius: 14px;
-}
-button[role="tab"] { font-size: 1.05rem; padding: 12px 14px; }
+    width: 100%; min-height: 3.2rem; font-size: 1.05rem; font-weight: 600; border-radius: 14px; }
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
+    background: linear-gradient(135deg, #059669, #0ea5e9); border: none; color: #fff; }
+button[role="tab"] { font-size: 1.02rem; padding: 12px 12px; font-weight: 600; }
 </style>
 """, unsafe_allow_html=True)
 
 # ---------- Constants ----------
-MEALS = ["Breakfast", "Lunch", "Dinner", "Snacks"]
+MEALS = {"Breakfast": "🌅", "Lunch": "☀️", "Dinner": "🌙", "Snacks": "🍪"}
 ACTIVITY = {
     "Sedentary (desk job, little exercise)": 1.2,
     "Lightly active (exercise 1-3 days/week)": 1.375,
@@ -35,6 +58,8 @@ GOALS = {
     "Gradual gain (about 0.25 kg/week)": 300,
 }
 MIN_KCAL = {"Male": 1500, "Female": 1200}  # safe minimum intake
+WATER_GOAL = 8
+C_PROTEIN, C_CARBS, C_FAT = "#3b82f6", "#f59e0b", "#ec4899"
 
 # name: (portion, grams, kcal, protein g, carbs g, fat g)  -- approximate values
 FOODS = {
@@ -100,7 +125,7 @@ DATA_DIR = Path("data")
 DATA_DIR.mkdir(exist_ok=True)
 
 
-# ---------- Saving & loading (JSON file per user name) ----------
+# ---------- Saving & loading (one JSON file per user name) ----------
 def data_path(user):
     safe = re.sub(r"[^a-z0-9_]", "", user.lower()) or "guest"
     return DATA_DIR / f"{safe}.json"
@@ -108,9 +133,10 @@ def data_path(user):
 
 def load(user):
     p = data_path(user)
-    if p.exists():
-        return json.loads(p.read_text())
-    return {"profile": {}, "custom": {}, "log": {}}
+    d = json.loads(p.read_text()) if p.exists() else {}
+    for k in ("profile", "custom", "log", "weights", "water"):
+        d.setdefault(k, {})
+    return d
 
 
 def save():
@@ -132,9 +158,8 @@ def calc_target(p):
     tdee = bmr * factor
     adj = GOALS[p["goal"]]
     floor = MIN_KCAL[p["sex"]]
-    target = max(round(tdee + adj), floor)
-    return dict(bmr=bmr, factor=factor, tdee=tdee, adj=adj, floor=floor,
-                target=target, raised=(tdee + adj) < floor, sex_adj=sex_adj)
+    return dict(bmr=bmr, factor=factor, tdee=tdee, adj=adj, floor=floor, sex_adj=sex_adj,
+                target=max(round(tdee + adj), floor), raised=(tdee + adj) < floor)
 
 
 def all_foods():
@@ -149,6 +174,35 @@ def day_total(entries):
         for k in t:
             t[k] += e["per"][k] * e["servings"]
     return t
+
+
+def streak(log):
+    d, n = date.today(), 0
+    if not log.get(d.isoformat()):
+        d -= timedelta(days=1)
+    while log.get(d.isoformat()):
+        n, d = n + 1, d - timedelta(days=1)
+    return n
+
+
+# ---------- Small HTML helpers ----------
+def stat(label, value, sub="", color="#10b981"):
+    return (f'<div class="stat" style="border-left:6px solid {color}"><div class="lbl">{label}</div>'
+            f'<div class="val">{value}</div><div class="sub">{sub}</div></div>')
+
+
+def ring(eaten, target):
+    if target:
+        pct = min(eaten / target, 1) * 100
+        over = eaten > target
+        col = "#f59e0b" if over else "#10b981"
+        big = f"+{eaten - target:.0f}" if over else f"{target - eaten:.0f}"
+        small = "kcal above target" if over else "kcal left today"
+    else:
+        pct, col, big, small = 100, "#0ea5e9", f"{eaten:.0f}", "kcal eaten today"
+    return (f'<div class="ringwrap"><div class="ring" style="background:conic-gradient({col} {pct}%,'
+            f'rgba(128,128,128,.22) 0)"></div><div class="ringtxt"><div class="big">{big}</div>'
+            f'<div class="small">{small}</div></div></div>')
 
 
 # ---------- Groq (free model) ----------
@@ -194,10 +248,11 @@ def ai_estimate():
         st.session_state.ai_msg = "Could not read the AI answer. Please enter the values yourself."
 
 
-# ---------- Sidebar: who is using the app ----------
+# ---------- Sidebar ----------
 with st.sidebar:
     st.header("🥗 Calorie Tracker")
     user = st.text_input("Your name (keeps your data separate)", value="guest")
+    st.caption("Calorie values are approximate. This app is not medical advice.")
 if st.session_state.get("user") != user:
     st.session_state.user = user
     st.session_state.data = load(user)
@@ -205,12 +260,158 @@ data = st.session_state.data
 profile = data["profile"]
 target = calc_target(profile) if profile else None
 today = date.today().isoformat()
+foods = all_foods()
 
-tab_dash, tab_log, tab_profile, tab_foods = st.tabs(["📊 Dashboard", "🍽️ Food log", "👤 Profile", "➕ My foods"])
+tabs = st.tabs(["🏠 Home", "🍽️ Log", "👤 Profile", "📖 Food guide", "📈 Progress", "➕ My foods"])
+tab_home, tab_log, tab_profile, tab_guide, tab_progress, tab_foods = tabs
 
-# ---------- Profile ----------
+# =====================================================  HOME
+with tab_home:
+    st.markdown(f'<div class="hero"><div class="hero-t">Hello, {user.title()} 👋</div>'
+                f'<div class="hero-s">{date.today():%A, %d %B} · One healthy meal at a time</div></div>',
+                unsafe_allow_html=True)
+
+    has_log = any(data["log"].values())
+    steps = [("1", "Set up profile", bool(profile)), ("2", "Log your meals", has_log),
+             ("3", "Check your progress", has_log and bool(profile))]
+    st.markdown('<div class="flow">' + "".join(
+        f'<div class="step {"done" if ok else ""}">{"✅" if ok else n} {t}</div>' for n, t, ok in steps)
+        + "</div>", unsafe_allow_html=True)
+    if not profile:
+        st.markdown('<div class="hint">👉 <b>Start here:</b> open the <b>Profile</b> tab, fill in your details '
+                    'and press Save. Your daily target will appear on this page.</div>', unsafe_allow_html=True)
+    elif not data["log"].get(today):
+        st.markdown('<div class="hint">👉 <b>Next:</b> open the <b>Log</b> tab and add what you ate today.</div>',
+                    unsafe_allow_html=True)
+
+    t_today = day_total(data["log"].get(today, []))
+    eaten = t_today["kcal"]
+    st.markdown(ring(eaten, target["target"] if target else None), unsafe_allow_html=True)
+    cards = stat("Eaten", f"{eaten:.0f}", "kcal", "#10b981")
+    if target:
+        cards += stat("Target", target["target"], "kcal per day", "#0ea5e9")
+        cards += stat("Remaining", f"{max(target['target'] - eaten, 0):.0f}", "kcal", "#8b5cf6")
+    st.markdown(f'<div class="grid">{cards}</div>', unsafe_allow_html=True)
+    if target and eaten > target["target"]:
+        st.info("You are a little above today's target, and that is completely okay. "
+                "One day does not define your progress. Just carry on tomorrow. 💚")
+    if profile and not target:
+        st.info("No calorie target is shown for your situation. Please speak with a registered dietitian. "
+                "You can still log meals to keep a record.")
+
+    st.markdown("#### Macros today")
+    macro_html = ""
+    for label, key, kc, col in [("Protein", "p", 4, C_PROTEIN), ("Carbs", "c", 4, C_CARBS), ("Fat", "f", 9, C_FAT)]:
+        share = t_today[key] * kc / eaten * 100 if eaten else 0
+        macro_html += (
+            f'<div class="stat" style="border-left:6px solid {col}"><div class="lbl">{label}</div>'
+            f'<div class="val">{t_today[key]:.0f} g</div><div class="sub">{share:.0f}% of calories</div>'
+            f'<div class="bar"><div style="width:{share:.0f}%;background:{col}"></div></div></div>')
+    st.markdown(f'<div class="grid">{macro_html}</div>', unsafe_allow_html=True)
+
+    st.markdown("#### Water 💧")
+    water = data["water"].get(today, 0)
+    w1, w2, w3 = st.columns([1, 2, 1])
+    if w1.button("➖", key="w_minus") and water > 0:
+        data["water"][today] = water - 1
+        save()
+        st.rerun()
+    w2.markdown(f"<div style='text-align:center;font-size:1.3rem;padding-top:8px'>"
+                f"{'💧' * water or '—'}<br><small>{water} of {WATER_GOAL} glasses</small></div>",
+                unsafe_allow_html=True)
+    if w3.button("➕", key="w_plus"):
+        data["water"][today] = water + 1
+        save()
+        st.rerun()
+
+    st.markdown("#### Last 7 days")
+    days = [date.today() - timedelta(days=i) for i in range(6, -1, -1)]
+    kcals = [day_total(data["log"].get(d.isoformat(), []))["kcal"] for d in days]
+    logged = [k for k in kcals if k > 0]
+    g = stat("Day streak", f"{streak(data['log'])} 🔥", "days logged in a row", "#f59e0b")
+    g += stat("7-day average", f"{sum(logged) / len(logged):.0f}" if logged else "—", "kcal on logged days", "#ec4899")
+    st.markdown(f'<div class="grid">{g}</div>', unsafe_allow_html=True)
+    st.bar_chart(pd.DataFrame({"Calories": kcals}, index=[d.strftime("%a %d") for d in days]), color="#10b981")
+    if target:
+        st.caption(f"Daily target: {target['target']} kcal")
+
+    st.markdown("#### Friendly tip")
+    if st.button("✨ Get a tip from AI", type="primary"):
+        summary = (f"Calories eaten today: {eaten:.0f}. Protein {t_today['p']:.0f} g, carbs {t_today['c']:.0f} g, "
+                   f"fat {t_today['f']:.0f} g. Target: {target['target'] if target else 'not set'}. "
+                   f"Foods: {', '.join(e['food'] for e in data['log'].get(today, [])) or 'none yet'}.")
+        tip, err = ask_groq(
+            "You are a kind nutrition helper for Pakistani home-style meals. Give 2-3 short, practical, "
+            "encouraging sentences. Never shame, never use words like bad, cheat, guilty or failure. "
+            "Do not give medical advice.", summary)
+        st.success(tip) if tip else st.warning(err)
+
+# =====================================================  LOG
+with tab_log:
+    st.subheader("What did you eat?")
+    day = st.date_input("Date", date.today(), max_value=date.today()).isoformat()
+    meal = st.radio("Meal", [f"{e} {m}" for m, e in MEALS.items()], horizontal=True).split(" ", 1)[1]
+    fname = st.selectbox("Food (type to search)", list(foods))
+    servings = st.number_input("How many portions?", 0.25, 20.0, 1.0, step=0.25)
+    portion, grams, k, p_, c_, f_ = foods[fname]
+    st.markdown(f'<div class="preview"><b>{servings:g} × {portion}</b> ({grams * servings:.0f} g) = '
+                f'<b>{k * servings:.0f} kcal</b> · Protein {p_ * servings:.0f} g · Carbs {c_ * servings:.0f} g · '
+                f'Fat {f_ * servings:.0f} g</div>', unsafe_allow_html=True)
+
+    def add_entry(name, n, meal_name):
+        pt, _, kk, pp, cc, ff = foods[name]
+        data["log"].setdefault(day, []).append(dict(
+            id=uuid.uuid4().hex[:8], meal=meal_name, food=name, servings=n, portion=pt,
+            per=dict(kcal=kk, p=pp, c=cc, f=ff)))
+        save()
+        st.rerun()
+
+    if st.button("➕ Add to my log", type="primary"):
+        add_entry(fname, servings, meal)
+
+    recent = []
+    for d_ in sorted(data["log"], reverse=True):
+        for e in reversed(data["log"][d_]):
+            if e["food"] in foods and e["food"] not in recent:
+                recent.append(e["food"])
+    if recent:
+        st.caption(f"⚡ Quick add (1 portion to {meal}):")
+        cols = st.columns(2)
+        for i, name in enumerate(recent[:4]):
+            if cols[i % 2].button(name, key=f"q{i}"):
+                add_entry(name, 1.0, meal)
+
+    st.divider()
+    entries = data["log"].get(day, [])
+    if not entries:
+        st.caption("Nothing logged for this day yet.")
+    else:
+        tot = day_total(entries)
+        st.markdown(f"**Total for the day: {tot['kcal']:.0f} kcal**")
+    for m, emoji in MEALS.items():
+        items = [e for e in entries if e["meal"] == m]
+        if not items:
+            continue
+        st.markdown(f'<div class="mealhead">{emoji} {m} · {day_total(items)["kcal"]:.0f} kcal</div>',
+                    unsafe_allow_html=True)
+        for e in items:
+            kcal = e["per"]["kcal"] * e["servings"]
+            with st.expander(f"{e['food']} × {e['servings']:g} — {kcal:.0f} kcal"):
+                new_s = st.number_input("Portions", 0.25, 20.0, float(e["servings"]), step=0.25, key=f"s{e['id']}")
+                new_m = st.selectbox("Meal", list(MEALS), index=list(MEALS).index(e["meal"]), key=f"m{e['id']}")
+                b1, b2 = st.columns(2)
+                if b1.button("💾 Save changes", key=f"save{e['id']}"):
+                    e["servings"], e["meal"] = new_s, new_m
+                    save()
+                    st.rerun()
+                if b2.button("🗑️ Delete", key=f"del{e['id']}"):
+                    data["log"][day] = [x for x in entries if x["id"] != e["id"]]
+                    save()
+                    st.rerun()
+
+# =====================================================  PROFILE
 with tab_profile:
-    st.subheader("Your profile")
+    st.subheader("About you")
     sex = st.radio("Sex", ["Male", "Female"], horizontal=True,
                    index=["Male", "Female"].index(profile.get("sex", "Male")))
     with st.form("profile_form"):
@@ -220,9 +421,7 @@ with tab_profile:
             cm, ft, inch = st.number_input("Height (cm)", 100.0, 230.0, float(profile.get("height", 165.0))), 0, 0
         else:
             c1, c2 = st.columns(2)
-            ft = c1.number_input("Feet", 3, 7, 5)
-            inch = c2.number_input("Inches", 0, 11, 6)
-            cm = 0
+            ft, inch, cm = c1.number_input("Feet", 3, 7, 5), c2.number_input("Inches", 0, 11, 6), 0
         weight = st.number_input("Weight (kg)", 30.0, 250.0, float(profile.get("weight", 70.0)), step=0.5)
         activity = st.selectbox("Activity level", list(ACTIVITY),
                                 index=list(ACTIVITY).index(profile.get("activity", list(ACTIVITY)[0])))
@@ -230,7 +429,7 @@ with tab_profile:
         preg = False
         if sex == "Female":
             preg = st.checkbox("I am pregnant or breastfeeding", value=profile.get("pregnant_or_bf", False))
-        if st.form_submit_button("Save profile"):
+        if st.form_submit_button("💾 Save profile", type="primary"):
             data["profile"] = dict(age=age, sex=sex, height=to_cm(unit, cm, ft, inch), weight=weight,
                                    activity=activity, goal=goal, pregnant_or_bf=preg)
             save()
@@ -254,47 +453,52 @@ with tab_profile:
                 st.warning(f"The goal would put you below the safe minimum, so your target is set to "
                            f"{t['floor']} kcal. Please see a dietitian for a plan below this level.")
 
-# ---------- Food log ----------
-with tab_log:
-    st.subheader("Food log")
-    day = st.date_input("Date", date.today(), max_value=date.today()).isoformat()
-    foods = all_foods()
-    with st.form("add_food", clear_on_submit=True):
-        meal = st.selectbox("Meal", MEALS)
-        fname = st.selectbox("Food (type to search)", list(foods))
-        servings = st.number_input("Number of portions", 0.25, 20.0, 1.0, step=0.25)
-        if st.form_submit_button("➕ Add to log"):
-            _, _, k, p_, c_, f_ = foods[fname]
-            data["log"].setdefault(day, []).append(dict(
-                id=uuid.uuid4().hex[:8], meal=meal, food=fname, servings=servings,
-                portion=foods[fname][0], per=dict(kcal=k, p=p_, c=c_, f=f_)))
-            save()
-            st.rerun()
+# =====================================================  FOOD GUIDE
+with tab_guide:
+    st.subheader("Food guide")
+    st.caption("Browse every food and its nutrition per portion.")
+    q = st.text_input("🔍 Search a food")
+    order = st.selectbox("Sort by", ["Name", "Calories (low to high)", "Protein (high to low)"])
+    rows = [dict(Food=n, Portion=v[0], Grams=v[1], Calories=v[2], Protein=v[3], Carbs=v[4], Fat=v[5])
+            for n, v in foods.items() if q.lower() in n.lower()]
+    df = pd.DataFrame(rows)
+    if df.empty:
+        st.caption("No food found. You can add it in the My foods tab.")
+    else:
+        df = df.sort_values({"Name": "Food", "Calories (low to high)": "Calories",
+                             "Protein (high to low)": "Protein"}[order],
+                            ascending=order != "Protein (high to low)")
+        st.dataframe(df, hide_index=True, use_container_width=True)
 
-    entries = data["log"].get(day, [])
-    if not entries:
-        st.caption("Nothing logged for this day yet.")
-    for m in MEALS:
-        items = [e for e in entries if e["meal"] == m]
-        if not items:
-            continue
-        st.markdown(f"**{m}** — {day_total(items)['kcal']:.0f} kcal")
-        for e in items:
-            kcal = e["per"]["kcal"] * e["servings"]
-            with st.expander(f"{e['food']} × {e['servings']:g} ({e['portion']}) — {kcal:.0f} kcal"):
-                new_s = st.number_input("Portions", 0.25, 20.0, float(e["servings"]), step=0.25, key=f"s{e['id']}")
-                new_m = st.selectbox("Meal", MEALS, index=MEALS.index(e["meal"]), key=f"m{e['id']}")
-                b1, b2 = st.columns(2)
-                if b1.button("💾 Save", key=f"save{e['id']}"):
-                    e["servings"], e["meal"] = new_s, new_m
-                    save()
-                    st.rerun()
-                if b2.button("🗑️ Delete", key=f"del{e['id']}"):
-                    data["log"][day] = [x for x in entries if x["id"] != e["id"]]
-                    save()
-                    st.rerun()
+# =====================================================  PROGRESS
+with tab_progress:
+    st.subheader("Your progress")
+    st.markdown("#### Weight")
+    wt = st.number_input("Today's weight (kg)", 30.0, 250.0, float(profile.get("weight", 70.0)), step=0.1)
+    if st.button("💾 Save weight", type="primary"):
+        data["weights"][today] = wt
+        if profile:
+            profile["weight"] = wt  # keeps your target up to date
+        save()
+        st.rerun()
+    if data["weights"]:
+        wdf = pd.DataFrame({"Weight (kg)": pd.Series(data["weights"])}).sort_index()
+        st.line_chart(wdf, color="#0ea5e9")
+        if len(wdf) > 1:
+            ch = wdf.iloc[-1, 0] - wdf.iloc[0, 0]
+            st.caption(f"Change since your first entry: {ch:+.1f} kg. Weight moves up and down daily, "
+                       "so look at the overall direction over weeks.")
+    else:
+        st.caption("Save your weight now and then to see your trend here.")
 
-# ---------- Custom foods ----------
+    st.markdown("#### Last 30 days (calories)")
+    d30 = [date.today() - timedelta(days=i) for i in range(29, -1, -1)]
+    k30 = [day_total(data["log"].get(d.isoformat(), []))["kcal"] for d in d30]
+    st.bar_chart(pd.DataFrame({"Calories": k30}, index=[d.strftime("%d %b") for d in d30]), color="#10b981")
+    days_logged = sum(1 for k in k30 if k > 0)
+    st.caption(f"You logged {days_logged} of the last 30 days. Every logged day helps. 🌱")
+
+# =====================================================  MY FOODS
 with tab_foods:
     st.subheader("Add your own food")
     st.text_input("Food name", key="cf_name")
@@ -309,7 +513,7 @@ with tab_foods:
     c3.number_input("Protein (g)", 0.0, 300.0, key="cf_p")
     c4.number_input("Carbs (g)", 0.0, 500.0, key="cf_c")
     c5.number_input("Fat (g)", 0.0, 300.0, key="cf_f")
-    if st.button("Save my food"):
+    if st.button("💾 Save my food", type="primary"):
         n = st.session_state.cf_name.strip()
         if not n:
             st.error("Please enter a food name.")
@@ -318,7 +522,7 @@ with tab_foods:
                                  st.session_state.cf_kcal, st.session_state.cf_p,
                                  st.session_state.cf_c, st.session_state.cf_f]
             save()
-            st.success(f"Saved “{n}”. You can now pick it in the Food log.")
+            st.success(f"Saved “{n}”. You can now pick it in the Log tab.")
     if data["custom"]:
         st.markdown("**Your foods**")
         for n in list(data["custom"]):
@@ -328,53 +532,3 @@ with tab_foods:
                 del data["custom"][n]
                 save()
                 st.rerun()
-
-# ---------- Dashboard ----------
-with tab_dash:
-    st.subheader("Today")
-    t_today = day_total(data["log"].get(today, []))
-    eaten = t_today["kcal"]
-    if target:
-        remaining = target["target"] - eaten
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Eaten", f"{eaten:.0f}")
-        c2.metric("Target", target["target"])
-        c3.metric("Remaining", f"{max(remaining, 0):.0f}")
-        st.progress(min(eaten / target["target"], 1.0))
-        if remaining < 0:
-            st.info(f"You are {-remaining:.0f} kcal above today's target. That is completely okay. "
-                    "One day does not define your progress, so just carry on tomorrow.")
-    else:
-        st.metric("Calories eaten today", f"{eaten:.0f}")
-        if not profile:
-            st.caption("Fill in your Profile tab to get a daily target.")
-        else:
-            st.caption("No calorie target is shown for your situation. Please see a dietitian.")
-
-    st.markdown("**Macros today**")
-    m1, m2, m3 = st.columns(3)
-    for col, label, key, kc in [(m1, "Protein", "p", 4), (m2, "Carbs", "c", 4), (m3, "Fat", "f", 9)]:
-        share = f" ({t_today[key] * kc / eaten * 100:.0f}%)" if eaten else ""
-        col.metric(label, f"{t_today[key]:.0f} g", share.strip(" ()") + ("%" if share else "") or None,
-                   delta_color="off")
-
-    st.markdown("**Last 7 days (calories)**")
-    days = [(date.today() - timedelta(days=i)) for i in range(6, -1, -1)]
-    df = pd.DataFrame({"Calories": [day_total(data["log"].get(d.isoformat(), []))["kcal"] for d in days]},
-                      index=[d.strftime("%a %d") for d in days])
-    st.bar_chart(df)
-    if target:
-        st.caption(f"Daily target: {target['target']} kcal")
-
-    st.markdown("**Friendly tip**")
-    if st.button("✨ Get a tip from AI"):
-        summary = (f"Calories eaten today: {eaten:.0f}. Protein {t_today['p']:.0f} g, carbs {t_today['c']:.0f} g, "
-                   f"fat {t_today['f']:.0f} g. Target: {target['target'] if target else 'not set'}. "
-                   f"Foods: {', '.join(e['food'] for e in data['log'].get(today, [])) or 'none yet'}.")
-        tip, err = ask_groq(
-            "You are a kind nutrition helper for Pakistani home-style meals. Give 2-3 short, practical, "
-            "encouraging sentences. Never shame, never use words like bad, cheat, guilty or failure. "
-            "Do not give medical advice.", summary)
-        st.write(tip or err)
-
-st.sidebar.caption("Calorie values are approximate. This app is not medical advice.")
