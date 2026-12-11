@@ -10,37 +10,71 @@ st.set_page_config(page_title="Calorie Tracker", page_icon="🥗", layout="cente
 # ---------- Look & feel (colors work in light and dark mode) ----------
 st.markdown("""
 <style>
-.hero { background: linear-gradient(135deg, #059669 0%, #0ea5e9 100%); color: #fff;
-        padding: 22px 24px; border-radius: 20px; margin-bottom: 14px; }
-.hero-t { font-size: 1.7rem; font-weight: 800; }
-.hero-s { opacity: .92; margin-top: 4px; }
-.flow { display: flex; gap: 8px; margin: 6px 0 4px; flex-wrap: wrap; }
-.step { flex: 1; min-width: 130px; padding: 10px 12px; border-radius: 14px; font-weight: 600;
-        background: rgba(128,128,128,.13); }
-.step.done { background: rgba(16,185,129,.22); }
-.hint { padding: 10px 14px; border-radius: 12px; background: rgba(14,165,233,.16); margin: 8px 0 14px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 8px 0 14px; }
-.stat { background: rgba(128,128,128,.12); padding: 14px 16px; border-radius: 16px; }
-.stat .lbl { font-size: .85rem; opacity: .75; }
-.stat .val { font-size: 1.8rem; font-weight: 800; line-height: 1.2; }
-.stat .sub { font-size: .8rem; opacity: .7; }
-.bar { height: 8px; border-radius: 8px; background: rgba(128,128,128,.25); margin-top: 8px; overflow: hidden; }
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+html, body, .stApp, .stMarkdown, .stMarkdown p, label, button p, input { font-family: 'Inter', sans-serif; }
+.block-container { max-width: 780px; padding-top: 2.2rem; }
+footer { visibility: hidden; }
+.hero { position: relative; overflow: hidden; color: #fff; padding: 26px; border-radius: 22px; margin-bottom: 18px;
+        background: linear-gradient(135deg, #0f766e 0%, #0369a1 100%); box-shadow: 0 10px 30px rgba(3,105,161,.25); }
+.hero:after { content: ""; position: absolute; right: -40px; top: -40px; width: 190px; height: 190px;
+              border-radius: 50%; background: rgba(255,255,255,.12); }
+.hero-t { font-size: 1.65rem; font-weight: 800; letter-spacing: -.02em; }
+.hero-s { opacity: .9; margin-top: 4px; font-size: .95rem; }
+.hero-b { display: inline-block; margin-top: 12px; background: rgba(255,255,255,.2); padding: 5px 13px;
+          border-radius: 999px; font-size: .82rem; font-weight: 600; }
+.stepper { display: flex; align-items: center; margin: 4px 0 14px; }
+.dot { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+       font-weight: 700; font-size: .85rem; background: rgba(128,128,128,.25); flex: none; }
+.dot.done { background: #10b981; color: #fff; }
+.dot.now { background: #0ea5e9; color: #fff; }
+.slabel { font-size: .8rem; font-weight: 600; margin: 0 8px; }
+.line { flex: 1; height: 2px; background: rgba(128,128,128,.25); min-width: 12px; }
+.line.done { background: #10b981; }
+.hint { padding: 11px 15px; border-radius: 12px; background: rgba(14,165,233,.14);
+        border: 1px solid rgba(14,165,233,.3); margin: 4px 0 14px; font-size: .92rem; }
+.card { background: rgba(128,128,128,.07); border: 1px solid rgba(128,128,128,.2); border-radius: 18px;
+        padding: 18px 20px; margin-bottom: 14px; }
+.panel { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.minis { flex: 1; min-width: 210px; display: flex; flex-direction: column; gap: 10px; }
+.mini { display: flex; justify-content: space-between; align-items: center; padding: 11px 14px;
+        border-radius: 12px; background: rgba(128,128,128,.1); }
+.mini .k { font-size: .85rem; opacity: .8; display: flex; align-items: center; gap: 8px; }
+.mini .v { font-weight: 800; font-size: 1.15rem; }
+.pip { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 8px 0 14px; }
+.stat { background: rgba(128,128,128,.07); border: 1px solid rgba(128,128,128,.2); padding: 14px 16px;
+        border-radius: 16px; }
+.stat .lbl { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; opacity: .75;
+             display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.stat .val { font-size: 1.7rem; font-weight: 800; line-height: 1.25; margin-top: 4px; }
+.stat .sub { font-size: .78rem; opacity: .7; }
+.bar { height: 7px; border-radius: 8px; background: rgba(128,128,128,.25); margin-top: 9px; overflow: hidden; }
 .bar > div { height: 100%; border-radius: 8px; }
-.ringwrap { position: relative; width: 190px; height: 190px; margin: 6px auto 12px; }
+.ringwrap { position: relative; width: 170px; height: 170px; flex: none; }
 .ring { width: 100%; height: 100%; border-radius: 50%;
-        -webkit-mask: radial-gradient(farthest-side, transparent 72%, #000 73%);
-        mask: radial-gradient(farthest-side, transparent 72%, #000 73%); }
-.ringtxt { position: absolute; inset: 0; display: flex; flex-direction: column;
-           align-items: center; justify-content: center; text-align: center; }
-.ringtxt .big { font-size: 2.2rem; font-weight: 800; line-height: 1; }
-.ringtxt .small { font-size: .8rem; opacity: .75; margin-top: 4px; }
-.mealhead { font-size: 1.1rem; font-weight: 700; margin: 14px 0 4px; }
-.preview { padding: 10px 14px; border-radius: 12px; background: rgba(16,185,129,.16); margin-bottom: 10px; }
-.stButton > button, .stFormSubmitButton > button {
-    width: 100%; min-height: 3.2rem; font-size: 1.05rem; font-weight: 600; border-radius: 14px; }
+        -webkit-mask: radial-gradient(farthest-side, transparent 74%, #000 75%);
+        mask: radial-gradient(farthest-side, transparent 74%, #000 75%); }
+.ringtxt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+           justify-content: center; text-align: center; }
+.ringtxt .big { font-size: 2.1rem; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+.ringtxt .small { font-size: .74rem; opacity: .7; margin-top: 5px; max-width: 100px; }
+.sec { font-size: 1.08rem; font-weight: 700; margin: 24px 0 10px; display: flex; align-items: center; gap: 9px; }
+.sec:before { content: ""; width: 5px; height: 19px; border-radius: 4px; background: linear-gradient(#10b981, #0ea5e9); }
+.mealhead { font-size: 1.05rem; font-weight: 700; margin: 16px 0 4px; }
+.preview { padding: 11px 15px; border-radius: 12px; background: rgba(16,185,129,.14);
+           border: 1px solid rgba(16,185,129,.3); margin-bottom: 12px; font-size: .92rem; }
+[data-baseweb="tab-list"] { gap: 6px; background: rgba(128,128,128,.1); padding: 5px; border-radius: 999px; }
+[data-baseweb="tab-highlight"], [data-baseweb="tab-border"] { display: none; }
+button[role="tab"] { border-radius: 999px; padding: 8px 14px; height: auto; font-weight: 600; }
+button[role="tab"][aria-selected="true"] { background: linear-gradient(135deg, #059669, #0ea5e9); }
+button[role="tab"][aria-selected="true"] p { color: #fff; }
+.stButton > button, .stFormSubmitButton > button { width: 100%; min-height: 3.1rem; font-size: 1.02rem;
+        font-weight: 600; border-radius: 14px; transition: all .15s ease; }
+.stButton > button:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,0,0,.12); }
 [data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
     background: linear-gradient(135deg, #059669, #0ea5e9); border: none; color: #fff; }
-button[role="tab"] { font-size: 1.02rem; padding: 12px 12px; font-weight: 600; }
+[data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="base-input"] { border-radius: 12px; }
+[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 16px; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -187,8 +221,28 @@ def streak(log):
 
 # ---------- Small HTML helpers ----------
 def stat(label, value, sub="", color="#10b981"):
-    return (f'<div class="stat" style="border-left:6px solid {color}"><div class="lbl">{label}</div>'
+    return (f'<div class="stat"><div class="lbl"><span class="pip" style="background:{color}"></span>{label}</div>'
             f'<div class="val">{value}</div><div class="sub">{sub}</div></div>')
+
+
+def mini(label, value, color):
+    return (f'<div class="mini"><div class="k"><span class="pip" style="background:{color}"></span>{label}</div>'
+            f'<div class="v">{value}</div></div>')
+
+
+def sec(text):
+    st.markdown(f'<div class="sec">{text}</div>', unsafe_allow_html=True)
+
+
+def stepper(steps):
+    out, pending = "", True
+    for i, (text, ok) in enumerate(steps):
+        cls = "done" if ok else ("now" if pending else "")
+        pending = pending and ok
+        out += f'<div class="dot {cls}">{"✓" if ok else i + 1}</div><div class="slabel">{text}</div>'
+        if i < len(steps) - 1:
+            out += f'<div class="line {"done" if ok else ""}"></div>'
+    return f'<div class="stepper">{out}</div>'
 
 
 def ring(eaten, target):
@@ -197,7 +251,7 @@ def ring(eaten, target):
         over = eaten > target
         col = "#f59e0b" if over else "#10b981"
         big = f"+{eaten - target:.0f}" if over else f"{target - eaten:.0f}"
-        small = "kcal above target" if over else "kcal left today"
+        small = "kcal above target" if over else f"kcal left of {target}"
     else:
         pct, col, big, small = 100, "#0ea5e9", f"{eaten:.0f}", "kcal eaten today"
     return (f'<div class="ringwrap"><div class="ring" style="background:conic-gradient({col} {pct}%,'
@@ -257,6 +311,8 @@ if st.session_state.get("user") != user:
     st.session_state.user = user
     st.session_state.data = load(user)
 data = st.session_state.data
+for _k in ("profile", "custom", "log", "weights", "water"):
+    data.setdefault(_k, {})
 profile = data["profile"]
 target = calc_target(profile) if profile else None
 today = date.today().isoformat()
@@ -267,16 +323,15 @@ tab_home, tab_log, tab_profile, tab_guide, tab_progress, tab_foods = tabs
 
 # =====================================================  HOME
 with tab_home:
+    sk = streak(data["log"])
+    badge = f"🔥 {sk}-day streak" if sk else "🌱 Log a meal to start your streak"
     st.markdown(f'<div class="hero"><div class="hero-t">Hello, {user.title()} 👋</div>'
-                f'<div class="hero-s">{date.today():%A, %d %B} · One healthy meal at a time</div></div>',
+                f'<div class="hero-s">{date.today():%A, %d %B %Y}</div><div class="hero-b">{badge}</div></div>',
                 unsafe_allow_html=True)
 
     has_log = any(data["log"].values())
-    steps = [("1", "Set up profile", bool(profile)), ("2", "Log your meals", has_log),
-             ("3", "Check your progress", has_log and bool(profile))]
-    st.markdown('<div class="flow">' + "".join(
-        f'<div class="step {"done" if ok else ""}">{"✅" if ok else n} {t}</div>' for n, t, ok in steps)
-        + "</div>", unsafe_allow_html=True)
+    st.markdown(stepper([("Profile", bool(profile)), ("Log meals", has_log),
+                         ("Progress", has_log and bool(profile))]), unsafe_allow_html=True)
     if not profile:
         st.markdown('<div class="hint">👉 <b>Start here:</b> open the <b>Profile</b> tab, fill in your details '
                     'and press Save. Your daily target will appear on this page.</div>', unsafe_allow_html=True)
@@ -286,12 +341,12 @@ with tab_home:
 
     t_today = day_total(data["log"].get(today, []))
     eaten = t_today["kcal"]
-    st.markdown(ring(eaten, target["target"] if target else None), unsafe_allow_html=True)
-    cards = stat("Eaten", f"{eaten:.0f}", "kcal", "#10b981")
+    minis = mini("Eaten", f"{eaten:.0f} kcal", "#10b981")
     if target:
-        cards += stat("Target", target["target"], "kcal per day", "#0ea5e9")
-        cards += stat("Remaining", f"{max(target['target'] - eaten, 0):.0f}", "kcal", "#8b5cf6")
-    st.markdown(f'<div class="grid">{cards}</div>', unsafe_allow_html=True)
+        minis += mini("Daily target", f"{target['target']} kcal", "#0ea5e9")
+        minis += mini("Remaining", f"{max(target['target'] - eaten, 0):.0f} kcal", "#8b5cf6")
+    st.markdown(f'<div class="card"><div class="panel">{ring(eaten, target["target"] if target else None)}'
+                f'<div class="minis">{minis}</div></div></div>', unsafe_allow_html=True)
     if target and eaten > target["target"]:
         st.info("You are a little above today's target, and that is completely okay. "
                 "One day does not define your progress. Just carry on tomorrow. 💚")
@@ -299,43 +354,45 @@ with tab_home:
         st.info("No calorie target is shown for your situation. Please speak with a registered dietitian. "
                 "You can still log meals to keep a record.")
 
-    st.markdown("#### Macros today")
+    sec("Macros today")
     macro_html = ""
     for label, key, kc, col in [("Protein", "p", 4, C_PROTEIN), ("Carbs", "c", 4, C_CARBS), ("Fat", "f", 9, C_FAT)]:
         share = t_today[key] * kc / eaten * 100 if eaten else 0
         macro_html += (
-            f'<div class="stat" style="border-left:6px solid {col}"><div class="lbl">{label}</div>'
+            f'<div class="stat"><div class="lbl"><span class="pip" style="background:{col}"></span>{label}</div>'
             f'<div class="val">{t_today[key]:.0f} g</div><div class="sub">{share:.0f}% of calories</div>'
             f'<div class="bar"><div style="width:{share:.0f}%;background:{col}"></div></div></div>')
     st.markdown(f'<div class="grid">{macro_html}</div>', unsafe_allow_html=True)
 
-    st.markdown("#### Water 💧")
+    sec("Water 💧")
     water = data["water"].get(today, 0)
-    w1, w2, w3 = st.columns([1, 2, 1])
-    if w1.button("➖", key="w_minus") and water > 0:
-        data["water"][today] = water - 1
-        save()
-        st.rerun()
-    w2.markdown(f"<div style='text-align:center;font-size:1.3rem;padding-top:8px'>"
-                f"{'💧' * water or '—'}<br><small>{water} of {WATER_GOAL} glasses</small></div>",
-                unsafe_allow_html=True)
-    if w3.button("➕", key="w_plus"):
-        data["water"][today] = water + 1
-        save()
-        st.rerun()
+    with st.container(border=True):
+        w1, w2, w3 = st.columns([1, 2, 1])
+        if w1.button("➖", key="w_minus") and water > 0:
+            data["water"][today] = water - 1
+            save()
+            st.rerun()
+        w2.markdown(f"<div style='text-align:center;font-size:1.3rem;padding-top:4px'>"
+                    f"{'💧' * water or '—'}<br><small>{water} of {WATER_GOAL} glasses</small></div>",
+                    unsafe_allow_html=True)
+        if w3.button("➕", key="w_plus"):
+            data["water"][today] = water + 1
+            save()
+            st.rerun()
 
-    st.markdown("#### Last 7 days")
+    sec("Last 7 days")
     days = [date.today() - timedelta(days=i) for i in range(6, -1, -1)]
     kcals = [day_total(data["log"].get(d.isoformat(), []))["kcal"] for d in days]
     logged = [k for k in kcals if k > 0]
-    g = stat("Day streak", f"{streak(data['log'])} 🔥", "days logged in a row", "#f59e0b")
+    g = stat("Day streak", f"{sk} 🔥", "days logged in a row", "#f59e0b")
     g += stat("7-day average", f"{sum(logged) / len(logged):.0f}" if logged else "—", "kcal on logged days", "#ec4899")
     st.markdown(f'<div class="grid">{g}</div>', unsafe_allow_html=True)
-    st.bar_chart(pd.DataFrame({"Calories": kcals}, index=[d.strftime("%a %d") for d in days]), color="#10b981")
-    if target:
-        st.caption(f"Daily target: {target['target']} kcal")
+    with st.container(border=True):
+        st.bar_chart(pd.DataFrame({"Calories": kcals}, index=[d.strftime("%a %d") for d in days]), color="#10b981")
+        if target:
+            st.caption(f"Daily target: {target['target']} kcal")
 
-    st.markdown("#### Friendly tip")
+    sec("Friendly tip")
     if st.button("✨ Get a tip from AI", type="primary"):
         summary = (f"Calories eaten today: {eaten:.0f}. Protein {t_today['p']:.0f} g, carbs {t_today['c']:.0f} g, "
                    f"fat {t_today['f']:.0f} g. Target: {target['target'] if target else 'not set'}. "
@@ -442,7 +499,7 @@ with tab_profile:
                     "You can still use the food log to keep a record of what you eat.")
         else:
             t = target
-            st.markdown("#### How your daily target is calculated")
+            sec("How your daily target is calculated")
             st.markdown(
                 f"1. **BMR** (Mifflin-St Jeor) = 10 × {profile['weight']} + 6.25 × {profile['height']} "
                 f"− 5 × {profile['age']} {'+ 5' if t['sex_adj'] == 5 else '− 161'} = **{t['bmr']:.0f} kcal**\n"
@@ -468,12 +525,12 @@ with tab_guide:
         df = df.sort_values({"Name": "Food", "Calories (low to high)": "Calories",
                              "Protein (high to low)": "Protein"}[order],
                             ascending=order != "Protein (high to low)")
-        st.dataframe(df, hide_index=True, use_container_width=True)
+        st.dataframe(df, hide_index=True)
 
 # =====================================================  PROGRESS
 with tab_progress:
     st.subheader("Your progress")
-    st.markdown("#### Weight")
+    sec("Weight")
     wt = st.number_input("Today's weight (kg)", 30.0, 250.0, float(profile.get("weight", 70.0)), step=0.1)
     if st.button("💾 Save weight", type="primary"):
         data["weights"][today] = wt
@@ -491,7 +548,7 @@ with tab_progress:
     else:
         st.caption("Save your weight now and then to see your trend here.")
 
-    st.markdown("#### Last 30 days (calories)")
+    sec("Last 30 days (calories)")
     d30 = [date.today() - timedelta(days=i) for i in range(29, -1, -1)]
     k30 = [day_total(data["log"].get(d.isoformat(), []))["kcal"] for d in d30]
     st.bar_chart(pd.DataFrame({"Calories": k30}, index=[d.strftime("%d %b") for d in d30]), color="#10b981")
