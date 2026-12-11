@@ -93,6 +93,7 @@ GOALS = {
 }
 MIN_KCAL = {"Male": 1500, "Female": 1200}  # safe minimum intake
 WATER_GOAL = 8
+GROQ_MODEL = "openai/gpt-oss-20b"  # free Groq model (llama-3.1-8b-instant was retired Aug 2026)
 C_PROTEIN, C_CARBS, C_FAT = "#3b82f6", "#f59e0b", "#ec4899"
 
 # name: (portion, grams, kcal, protein g, carbs g, fat g)  -- approximate values
@@ -271,11 +272,13 @@ def ask_groq(system, prompt):
         return None, "AI is not set up yet. Add GROQ_API_KEY in the app's secrets."
     try:
         from groq import Groq
+        model = os.getenv("GROQ_MODEL") or GROQ_MODEL
         r = Groq(api_key=key).chat.completions.create(
-            model="llama-3.1-8b-instant",
+            model=model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-            temperature=0.4, max_tokens=300)
-        return r.choices[0].message.content.strip(), None
+            temperature=0.4, max_tokens=1200)  # extra room: this model "thinks" before answering
+        text = (r.choices[0].message.content or "").strip()
+        return (text, None) if text else (None, "AI returned an empty answer. Please try again.")
     except Exception as e:
         return None, f"AI could not answer right now ({type(e).__name__}). Please try again."
 
@@ -401,7 +404,10 @@ with tab_home:
             "You are a kind nutrition helper for Pakistani home-style meals. Give 2-3 short, practical, "
             "encouraging sentences. Never shame, never use words like bad, cheat, guilty or failure. "
             "Do not give medical advice.", summary)
-        st.success(tip) if tip else st.warning(err)
+        if tip:
+            st.success(tip)
+        else:
+            st.warning(err)
 
 # =====================================================  LOG
 with tab_log:
